@@ -17,8 +17,9 @@ lintel last.
 - `-h` or `--help`: prints the usage (the drag rules and the keys) to standard output and exits 0.
 - `-V` or `--version`: prints `lintel <version>` (the crate's version) and exits 0.
 - Any other argument: prints `lintel: unknown argument "<arg>"` and the usage to standard error and exits 2.
-- A display that cannot be opened, a `Wm::new` that fails (another window manager runs, say) or a failed
-  `Wm::step`: prints `lintel: ` and the error to standard error and exits 1.
+- A display that cannot be opened: prints `lintel: cannot open the display: ` and the error to standard error and
+  exits 1. A `Wm::new` that fails (another window manager runs, say) or a failed `Wm::step`: prints `lintel: ` and
+  the error to standard error and exits 1.
 
 ## Tests
 
