@@ -11,7 +11,6 @@ out_of_scope:
   - {glob: "CLAUDE.md", reason: "a pointer to AGENTS.md, with no rules of its own"}
 adoption:
   areas:
-    - {name: wm, globs: ["src/wm.rs", "src/lib.rs", "src/main.rs", "tests/xvfb.rs"]}
     - {name: build, globs: ["Cargo.toml", "rustfmt.toml", ".gitignore", "targets/", "tools/", ".github/"]}
     - {name: docs, globs: ["README.md", "CHANGELOG.md"]}
 nodes:
@@ -22,3 +21,17 @@ nodes:
     status: imported
     owns: ["src/layout.rs"]
     summary: "Where a dropped window goes, as pure geometry: the screen's edge and corner zones, halves that add up, the split bands of a tiled window, rescaling tiles to a new screen size, and leaving a tile under the pointer."
+  - id: W01
+    name: window-manager
+    deps: [L01]
+    track: done
+    status: imported
+    owns: ["src/wm.rs", "src/lib.rs", "tests/xvfb.rs"]
+    summary: "The window manager, Wm: frames with a server-painted border and a protolith title bar, focus, drags that tile where they drop and float again when dragged away, the outline, the shortcuts, the ICCCM and EWMH hints; the crate root; and the Xvfb tests."
+  - id: W02
+    name: lintel-binary
+    deps: [W01]
+    track: done
+    status: imported
+    owns: ["src/main.rs"]
+    summary: "The lintel binary: --display, --help and --version, then Wm::step in a loop; errors exit 1, unknown arguments 2."
