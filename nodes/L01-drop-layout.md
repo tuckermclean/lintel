@@ -62,21 +62,23 @@ none: imported
 - **L01-AC-10** — On a small tiled window the band is a quarter of it instead of `SPLIT`: on an 80×80 window, 15 pixels from the left edge splits it and 25 pixels does not. *Verify:* `cargo test --lib layout::tests::dropping_near_a_tiled_windows_edge_splits_it` (in `src/layout.rs`) exits 0.
 - **L01-AC-11** — The left and right bands are a quarter of the window's width, the top and bottom bands a quarter of its height. *Verify:* unpinned (the test's small window is square, so taking both from the width also passes).
 - **L01-AC-12** — A pointer in two bands (near a corner of the tiled window) gives the nearer edge. *Verify:* unpinned (the test's one such point has the nearer edge also first in the code's list of edges, so taking the first edge in a band also passes).
-- **L01-AC-13** — `rescale` keeps a tile's share of the screen: a tile is scaled by the new screen's width and height over the old one's. *Verify:* `cargo test --lib layout::tests::a_new_screen_size_keeps_each_tiles_share` (in `src/layout.rs`) exits 0.
+- **L01-AC-13** — `rescale` keeps a tile's share of the screen: from a 1024×768 screen to an 800×600 one, both at the origin, the right half and the bottom-left quarter stay the right half and the bottom-left quarter. *Verify:* `cargo test --lib layout::tests::a_new_screen_size_keeps_each_tiles_share` (in `src/layout.rs`) exits 0.
 - **L01-AC-14** — `rescale` works relative to the two screens' origins, scales a tile's edges rather than its size (so tiles that touched still touch) and keeps each side at least 1 pixel. *Verify:* unpinned (the test's screens are at the origin and its sizes divide exactly).
 - **L01-AC-15** — `unsnap` keeps the window's size and puts it under the pointer: `frac` thousandths of its width left of the pointer (rounded toward zero) and `grab_y` pixels above it. *Verify:* `cargo test --lib layout::tests::leaving_a_tile_keeps_the_grab_under_the_pointer` (in `src/layout.rs`) exits 0.
 - **L01-AC-16** — `unsnap` clamps `frac` to 1000. *Verify:* unpinned.
 - **L01-AC-17** — `opposite(Top)` is `Bottom`. *Verify:* `cargo test --lib layout::tests::leaving_a_tile_keeps_the_grab_under_the_pointer` (in `src/layout.rs`) exits 0.
 - **L01-AC-18** — `opposite(Bottom)` is `Top`: a window dropped near a tiled window's bottom edge leaves the tiled one its top half. *Verify:* `LINTEL_REQUIRE_XVFB=1 cargo test --test xvfb dragging_to_the_edges_tiles_and_dragging_away_floats_again` (in `tests/xvfb.rs`) exits 0.
 - **L01-AC-19** — `opposite(Left)` is `Right` and `opposite(Right)` is `Left`. *Verify:* unpinned (no test splits a tiled window at its left or right edge).
+- **L01-AC-20** — `rescale` scales x by the new screen's width over the old one's, and y by the new height over the old one. *Verify:* unpinned (the test's two screens have the same 4:3 shape, so both ratios are 25/32, and using either one for both axes also passes).
 
 ## Risks
 
-- Several clauses are unpinned (AC-6, AC-11, AC-12, AC-14, AC-16, AC-19): a change can break them with every test
+- Several clauses are unpinned (AC-6, AC-11, AC-12, AC-14, AC-16, AC-19, AC-20): a change can break them with every test
   still green. A node that touches them adds the test first, in `tests/` (the role guard counts the inline module
   of `src/layout.rs` as code; `layout` is a public module).
 - The edges are measured on the screen, not the work area: `edge_zone` takes the screen, `zone_rect` a work area,
   and `src/wm.rs` passes the whole screen to both today.
-- `edge_zone` expects the pointer to stop at the screen's last pixel: a pointer outside the screen still counts
-  as touching the nearer edge, since only `x < EDGE`, `x >= width - EDGE` and `y < EDGE` are tested.
+- `edge_zone` expects the pointer to stop at the screen's last pixel: a pointer left of, right of or above the
+  screen counts as touching that edge (a side edge before the top), since only `x < EDGE`, `x >= width - EDGE`
+  and `y < EDGE` are tested; below the screen it is no zone unless it is also beside the screen.
 - Widths are `u32` and turned into `i32` for the arithmetic; a window wider than `i32::MAX` is not handled.
