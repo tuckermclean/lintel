@@ -23,6 +23,14 @@ This node gives the probe the Xvfb display the test runs on, makes the test pass
   real_pointer_and_keyboard` exits non-zero on `main` and 0 after this node.
 - The rest of `tests/xvfb.rs` and the unit tests of `src/layout.rs` stay green.
 - The commands need Xvfb, xdotool and protolith at `../protolith`, as `AGENTS.md` says.
+- Frozen test lines: `tests/xvfb.rs` is an existing test file (W01's), so its lines are frozen. This node expects to
+  change exactly three of them and remove none: line 418 `fn have_xdotool() -> bool {` becomes
+  `fn have_xdotool(x: &Xvfb) -> bool {`; line 419 gets `.env("DISPLAY", &x.display)` before `.arg("version")`; line
+  427 `if !have_xdotool() {` becomes `if !have_xdotool(&x) {`. Each needs the owner's own approval on the node's PR
+  (`Frozen lines approved at <head>`); any other changed or removed line of an existing test needs it too, and is
+  listed in the PR. With only these three lines changed, `real_pointer_and_keyboard` passed in review (three runs
+  out of three), so no change to `src/wm.rs` is expected; the failing run on `main` is the red evidence (`SPEC.md`,
+  open decision "The harness fix and the roles").
 
 ## Changes
 
