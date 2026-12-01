@@ -26,8 +26,8 @@ Imported from the code. The crate's manifest, its formatting rules and its ignor
 ## Tests
 
 None reads these files. Every test builds the crate with this manifest, so `tests/xvfb.rs` (run by the gate) stops
-compiling when the package name, protolith's path or the protolith features the code uses are wrong, or the edition
-is changed; the criteria below name one of its tests. Nothing else in these files is checked by a test: the
+building when the package name, protolith's path or the protolith features the code uses are wrong, or the edition
+is changed while `rust-version` stays 1.75; the criteria below name one of its tests. Nothing else in these files is checked by a test: the
 release profile is not what `cargo test` builds, and the format check and the 1.75 build are CI steps, not tests.
 
 The commands below need protolith at `../protolith`, as `AGENTS.md` says.
@@ -50,13 +50,16 @@ none: imported
 
 ## Risks
 
-- Only AC-1 to AC-3 are pinned, and only as compile errors: the tests do not compile when they break. The
-  rest can change with every test still green; CI's other checks (node B03) catch some of it: the format, the 1.75
-  build, and the release profile through the i486 budget.
+- Only AC-1 to AC-3 are pinned, and only as build failures: the test does not build when they break (a compile
+  error, or a cargo error for protolith's path and for edition 2024 with `rust-version = "1.75"`). The rest can
+  change with every test still green; CI's other checks (node B03) catch some of it: the format, the 1.75 build, and
+  the release profile through the i486 budget.
 - `canvas` is listed though `font-terminus-12` already brings it: dropping it changes nothing, and a test does not
   notice.
 - The version is printed by `lintel --version` (node W02, `env!("CARGO_PKG_VERSION")`); no test reads it.
 - The path dependency means the crate builds only with protolith checked out beside it; `Cargo.lock` (out of
-  scope, generated) records protolith without a version pin, so the build takes whatever `../protolith` holds.
+  scope, generated) records protolith by name and version (`0.1.0`) only, with no source, commit or checksum, so
+  the build takes whatever `../protolith` holds.
 - An edition after 2021 needs a newer `rust-version` too (edition 2024 needs Rust 1.85): the MSRV and the edition
-  move together.
+  move together. Edition 2024 with `rust-version = "1.85"` passes the pinned test on stable; only CI's
+  `cargo fmt --check` and its 1.75 build fail it.
