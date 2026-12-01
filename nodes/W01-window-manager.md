@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | L01 | W02 | L |
+| done | L01 | W02, W03, W04 | L |
 
 **Owns:** `src/wm.rs`, `src/lib.rs`, `tests/xvfb.rs`
 

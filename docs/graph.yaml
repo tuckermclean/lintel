@@ -9,8 +9,6 @@ out_of_scope:
   - {glob: "LICENSE-APACHE", reason: "license text"}
   - {glob: "LICENSE-MIT", reason: "license text"}
   - {glob: "CLAUDE.md", reason: "a pointer to AGENTS.md, with no rules of its own"}
-adoption:
-  areas: []
 nodes:
   - id: L01
     name: drop-layout
@@ -61,3 +59,15 @@ nodes:
     status: imported
     owns: ["README.md", "CHANGELOG.md"]
     summary: "The user's documentation: the README (what lintel is, the drop rules and keys, how it works, the hints it supports, its size, building and running, what it does not do yet, the licence) and the changelog (0.1.0, unreleased)."
+  - id: W03
+    name: xdotool-probe
+    deps: [W01]
+    track: now
+    status: planned
+    summary: "real_pointer_and_keyboard runs its real input again: the xdotool probe runs on the test's own Xvfb, the test passes, and it leaves gate.known_red."
+  - id: W04
+    name: shared-title-canvas
+    deps: [W01, W03, D01]
+    track: now
+    status: planned
+    summary: "One title-bar canvas in Wm, shared by every window's bar, instead of one per window, so lintel's heap no longer grows by a bar's size with each window (issue #1)."
