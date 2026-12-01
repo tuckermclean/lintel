@@ -10,8 +10,7 @@ out_of_scope:
   - {glob: "LICENSE-MIT", reason: "license text"}
   - {glob: "CLAUDE.md", reason: "a pointer to AGENTS.md, with no rules of its own"}
 adoption:
-  areas:
-    - {name: docs, globs: ["README.md", "CHANGELOG.md"]}
+  areas: []
 nodes:
   - id: L01
     name: drop-layout
@@ -55,3 +54,10 @@ nodes:
     status: imported
     owns: [".github/**"]
     summary: "The CI workflow: the gate job (fmt, clippy, doc, cargo test, ten parallel runs, on stable and 1.75) and the i486 job (the budgeted build, uploaded as an artifact)."
+  - id: D01
+    name: user-docs
+    deps: []
+    track: done
+    status: imported
+    owns: ["README.md", "CHANGELOG.md"]
+    summary: "The user's documentation: the README (what lintel is, the drop rules and keys, how it works, the hints it supports, its size, building and running, what it does not do yet, the licence) and the changelog (0.1.0, unreleased)."
