@@ -45,9 +45,9 @@ none: imported
 - Every criterion is unpinned: no test reads the workflow; a CI run on the PR is its only evidence.
 - While `real_pointer_and_keyboard` is in `gate.known_red`, the `gate` job fails at `cargo test` on every run (as
   on main, run 45759678793): the ten parallel runs never start, and the matrix's default fail-fast marks the other
-  toolchain's job cancelled. In the runs seen so far that job had already reached the same `cargo test` failure
-  before it was cancelled, so its log still holds the `cargo test` output. A node's CI evidence reads that output
-  against `known_red` until a node fixes that test.
+  toolchain's job cancelled. A cancelled job may have reached the same `cargo test` failure before it was cancelled
+  or may not have run its tests at all; the job that failed holds the `cargo test` output either way. A node's CI
+  evidence reads that output against `known_red` until a node fixes that test.
 - protolith is not pinned: each run takes its default branch at that moment, so a protolith change can turn lintel's
   CI red with no lintel change. `stable` and `dtolnay/rust-toolchain@master` float too.
 - The builder image's digest is written twice, here and in `tools/build-i486.sh` (node B02): they change together.
