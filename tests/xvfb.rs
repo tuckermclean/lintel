@@ -424,6 +424,8 @@ fn have_xdotool(x: &Xvfb) -> bool {
 #[test]
 fn real_pointer_and_keyboard() {
     let Some(x) = xvfb() else { return };
+    // Xvfb resets when its last client leaves; the xdotool probe must not be that client, so hold a connection for the whole test.
+    let _hold = connect(&x);
     if !have_xdotool(&x) {
         return;
     }
