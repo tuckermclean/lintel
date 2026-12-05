@@ -415,8 +415,8 @@ fn xdotool(x: &Xvfb, args: &str) {
     assert!(ok, "xdotool {args}");
 }
 
-fn have_xdotool() -> bool {
-    let have = Command::new("xdotool").arg("version").stdout(Stdio::null()).status().is_ok_and(|s| s.success());
+fn have_xdotool(x: &Xvfb) -> bool {
+    let have = Command::new("xdotool").env("DISPLAY", &x.display).arg("version").stdout(Stdio::null()).status().is_ok_and(|s| s.success());
     assert!(have || std::env::var_os("LINTEL_REQUIRE_XVFB").is_none(), "xdotool is required");
     have
 }
@@ -424,7 +424,9 @@ fn have_xdotool() -> bool {
 #[test]
 fn real_pointer_and_keyboard() {
     let Some(x) = xvfb() else { return };
-    if !have_xdotool() {
+    // Xvfb resets when its last client leaves; the xdotool probe must not be that client, so hold a connection for the whole test.
+    let _hold = connect(&x);
+    if !have_xdotool(&x) {
         return;
     }
     let mut wm = Wm::new(connect(&x)).unwrap();
