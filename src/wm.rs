@@ -110,7 +110,6 @@ pub struct Client {
     /// The frame lintel put it in.
     pub frame: Xid,
     bar: Option<WindowId>,
-    canvas: Canvas,
     /// Placement.
     pub place: Place,
     /// The frame's place on the screen.
@@ -210,6 +209,9 @@ const HOTKEYS: [(u32, u16, Hotkey); 6] = [
 pub struct Wm {
     /// The display connection.
     pub conn: Connection,
+    /// The one canvas every title bar is drawn in: as wide as the widest
+    /// bar so far, never shrunk.
+    canvas: Canvas,
     root: Xid,
     screen: Rect,
     atoms: Atoms,
@@ -256,6 +258,7 @@ impl Wm {
         let atoms = Atoms(atoms);
         let mut wm = Wm {
             conn,
+            canvas: Canvas::new(1, TITLE),
             root,
             screen: Rect::new(0, 0, sw, sh),
             atoms,
@@ -475,7 +478,6 @@ impl Wm {
             win: w,
             frame,
             bar,
-            canvas: Canvas::new(1, 1),
             place: Place::Floating,
             rect,
             float: rect,
@@ -613,11 +615,12 @@ impl Wm {
         let c = &mut self.clients[i];
         let Some(bar) = c.bar else { return };
         let w = c.rect.width.saturating_sub(2 * BORDER).max(1);
-        if c.canvas.width() != w || c.canvas.height() != TITLE {
-            c.canvas = Canvas::new(w, TITLE);
+        if self.canvas.width() < w {
+            self.canvas = Canvas::new(w, TITLE);
         }
+        let area = Rect::new(0, 0, w, TITLE);
         let (bg, fg) = if active { (BAR_ACTIVE, TEXT_ACTIVE) } else { (BAR_INACTIVE, TEXT_INACTIVE) };
-        c.canvas.fill(bg);
+        self.canvas.fill_rect(area, bg);
         // The title, cut to fit before the buttons.
         let room = w as i32 - 8 - 2 * (BUTTON + 4);
         let mut title = c.title.clone();
@@ -627,7 +630,7 @@ impl Wm {
             }
             title.push_str("...");
         }
-        self.font.draw(&mut c.canvas, &title, 6, 3, fg);
+        self.font.draw(&mut self.canvas, &title, 6, 3, fg);
         let [max, close] = buttons(w);
         // Maximize: a box. Close: a cross.
         let m = Rect::new(max.x + 3, max.y + 3, max.width - 6, max.height - 6);
@@ -637,14 +640,14 @@ impl Wm {
             Rect::new(m.x, m.y, 1, m.height),
             Rect::new(m.x + m.width as i32 - 1, m.y, 1, m.height),
         ] {
-            c.canvas.fill_rect(r, fg);
+            self.canvas.fill_rect(r, fg);
         }
         for d in 3..BUTTON - 3 {
             for (x, y) in [(close.x + d, close.y + d), (close.x + BUTTON - 1 - d, close.y + d)] {
-                c.canvas.fill_rect(Rect::new(x, y, 2, 1), fg);
+                self.canvas.fill_rect(Rect::new(x, y, 2, 1), fg);
             }
         }
-        let _ = self.conn.present(bar, &c.canvas.frame());
+        let _ = self.conn.present_rect(bar, &self.canvas.frame(), area);
     }
 
     fn show_preview(&mut self, r: Option<Rect>) {
