@@ -23,6 +23,8 @@ First version.
   gravity, `WM_TRANSIENT_FOR`), EWMH core (`_NET_SUPPORTED`,
   `_NET_SUPPORTING_WM_CHECK`, `_NET_CLIENT_LIST`, `_NET_FRAME_EXTENTS`,
   `_NET_WM_STATE` full screen/above/maximized/hidden, window types).
+- **Title bars**: every window's bar is drawn into one shared canvas,
+  so a window no longer costs lintel a bar's worth of heap.
 - **Size**: 177 KB on the i486 build; budget 200 KB.
 - **Tests**: drop geometry; on Xvfb, framing, drops and splits, the
   outline, self-placement while floating only, undecorated windows,
