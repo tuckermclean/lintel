@@ -526,3 +526,95 @@ fn a_moved_window_is_told_where_it_is_on_the_screen() {
         }
     }
 }
+
+/// W04 pin of W01-AC-47: the title's source (`_NET_WM_NAME` as UTF-8, else
+/// `WM_NAME` as Latin-1), the redraw on a change of either, the inactive bar
+/// colour and the `...` cut of a title too long for the bar.
+#[test]
+fn w01_ac_47_title_source_redraw_inactive_colour_and_cut() {
+    use protolith::canvas::Canvas;
+    use protolith::font::{Font, Terminus};
+    use protolith::x11::proto::request::{PropData, PropMode};
+
+    let Some(x) = xvfb() else { return };
+    let mut wm = Wm::new(connect(&x)).unwrap();
+    let mut app = connect(&x);
+    let w = open_app(&mut wm, &mut app, WindowOptions::new(200, 100).title("first"));
+    let bar_w = 200u32; // the frame's width less its two borders
+    let shown = bar_w - 36; // the bar left of the two buttons
+    let text_active = 0xffffff;
+    let text_inactive = 0x9aa0a6;
+    let font = Terminus::REGULAR_12;
+    let render = |text: &str, bg: u32, fg: u32| {
+        let mut c = Canvas::new(bar_w, TITLE);
+        c.fill(bg);
+        font.draw(&mut c, text, 6, 3, fg);
+        (0..TITLE).flat_map(|y| (0..shown).map(move |x| (x, y))).map(|(x, y)| c.get(x, y).unwrap() & 0xffffff).collect::<Vec<u32>>()
+    };
+    let bar_px = |wm: &mut Wm, w: WindowId| {
+        let bar = bar_of(wm, w);
+        let px = wm.conn.read_pixels(bar, Rect::new(0, 0, shown, TITLE)).unwrap();
+        px.iter().map(|p| p & 0xffffff).collect::<Vec<u32>>()
+    };
+    let atom = |app: &mut Connection, n: &str| req::parse_intern_atom(&app.client().round_trip(&req::intern_atom(n, false)).unwrap()).unwrap();
+    let net_name = atom(&mut app, "_NET_WM_NAME");
+    let utf8 = atom(&mut app, "UTF8_STRING");
+    let wm_name = 39; // WM_NAME
+    let string = 31; // STRING
+
+    // Focused window: active colours.
+    assert_eq!(bar_px(&mut wm, w), render("first", 0x2f5574, text_active), "W01-AC-47: the active bar");
+
+    // _NET_WM_NAME (UTF-8) wins over WM_NAME, and its change redraws the bar.
+    let latin: &[u8] = b"caf\xe9 latin";
+    let utf: &str = "caf\u{e9} \u{20ac} utf";
+    let before = bar_px(&mut wm, w);
+    app.client().send(&req::change_property(PropMode::Replace, w.xid(), wm_name, string, PropData::U8(latin))).unwrap();
+    app.client().send(&req::change_property(PropMode::Replace, w.xid(), net_name, utf8, PropData::U8(utf.as_bytes()))).unwrap();
+    app.client().flush().unwrap();
+    settle(&mut wm, &mut [&mut app]);
+    assert_eq!(wm.client(w.xid()).unwrap().title, utf, "W01-AC-47: _NET_WM_NAME is read as UTF-8 and preferred");
+    let after_net = bar_px(&mut wm, w);
+    assert_ne!(after_net, before, "W01-AC-47: a change of the title redraws the bar");
+    assert_eq!(after_net, render(utf, 0x2f5574, text_active), "W01-AC-47: the redrawn bar");
+
+    // Without _NET_WM_NAME, WM_NAME is read as Latin-1; deleting it redraws.
+    app.client().send(&req::delete_property(w.xid(), net_name)).unwrap();
+    app.client().flush().unwrap();
+    settle(&mut wm, &mut [&mut app]);
+    assert_eq!(wm.client(w.xid()).unwrap().title, "caf\u{e9} latin", "W01-AC-47: WM_NAME is read as Latin-1");
+    let after_wm = bar_px(&mut wm, w);
+    assert_ne!(after_wm, after_net, "W01-AC-47: the loss of _NET_WM_NAME redraws the bar");
+    assert_eq!(after_wm, render("caf\u{e9} latin", 0x2f5574, text_active), "W01-AC-47: the Latin-1 title drawn");
+
+    // A change of WM_NAME alone redraws the bar too.
+    app.client().send(&req::change_property(PropMode::Replace, w.xid(), wm_name, string, PropData::U8(b"\xfc\xe4 two"))).unwrap();
+    app.client().flush().unwrap();
+    settle(&mut wm, &mut [&mut app]);
+    assert_eq!(wm.client(w.xid()).unwrap().title, "\u{fc}\u{e4} two");
+    let after_two = bar_px(&mut wm, w);
+    assert_ne!(after_two, after_wm, "W01-AC-47: a change of WM_NAME redraws the bar");
+    assert_eq!(after_two, render("\u{fc}\u{e4} two", 0x2f5574, text_active));
+
+    // A title too long for the bar: cut, ending in "...".
+    let long = "The quick brown fox jumps over the lazy dog 0123456789";
+    app.set_title(w, long).unwrap();
+    settle(&mut wm, &mut [&mut app]);
+    assert_eq!(wm.client(w.xid()).unwrap().title, long, "the client keeps the whole title");
+    let cut = bar_px(&mut wm, w);
+    assert_ne!(cut, render(long, 0x2f5574, text_active), "W01-AC-47: the long title is not drawn whole");
+    let chars: Vec<char> = long.chars().collect();
+    let matched = (1..chars.len()).rev().find(|n| cut == render(&format!("{}...", chars[..*n].iter().collect::<String>()), 0x2f5574, text_active));
+    let n = matched.expect("W01-AC-47: the cut title is a prefix of the title followed by `...`");
+    assert!(n >= 10, "W01-AC-47: the cut keeps what fits ({n} characters)");
+
+    // A window without the focus: 0x3a3d40.
+    let w2 = open_app(&mut wm, &mut app, WindowOptions::new(200, 100).title("second"));
+    assert_eq!(wm.focused, Some(w2.xid()), "the new window has the focus");
+    let bar = bar_of(&mut wm, w);
+    let px = wm.conn.read_pixels(bar, Rect::new(0, 0, 2, 2)).unwrap();
+    assert_eq!(px[0] & 0xffffff, 0x3a3d40, "W01-AC-47: the bar without the focus");
+    let inactive = bar_px(&mut wm, w);
+    let matched = (1..chars.len()).rev().find(|n| inactive == render(&format!("{}...", chars[..*n].iter().collect::<String>()), 0x3a3d40, text_inactive));
+    assert!(matched.is_some(), "W01-AC-47: the unfocused bar, cut, in the inactive colours");
+}
