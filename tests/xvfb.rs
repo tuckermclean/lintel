@@ -618,3 +618,178 @@ fn w01_ac_47_title_source_redraw_inactive_colour_and_cut() {
     let matched = (1..chars.len()).rev().find(|n| inactive == render(&format!("{}...", chars[..*n].iter().collect::<String>()), 0x3a3d40, text_inactive));
     assert!(matched.is_some(), "W01-AC-47: the unfocused bar, cut, in the inactive colours");
 }
+
+/// W04: the bar a window of width `w` shows, as `buttons(w)` and the title's
+/// place give it: the background, the title at (6, 3), the marks of both
+/// buttons (a box, a cross), all in the text colour. The title is short, so no
+/// cut. Rows of `w` pixels, `TITLE` of them.
+fn w04_expected_bar(w: u32, title: &str, active: bool) -> Vec<u32> {
+    use protolith::canvas::Canvas;
+    use protolith::font::{Font, Terminus};
+
+    let (bg, fg) = if active { (0x2f5574, 0xffffff) } else { (0x3a3d40, 0x9aa0a6) };
+    let mut c = Canvas::new(w, TITLE);
+    c.fill(bg);
+    Terminus::REGULAR_12.draw(&mut c, title, 6, 3, fg);
+    // The buttons: 14 wide, the close at the bar's right edge less 3.
+    let y = (T - 14) / 2;
+    let close = Rect::new(w as i32 - 14 - 3, y, 14, 14);
+    let max = Rect::new(close.x - 14 - 2, y, 14, 14);
+    let m = Rect::new(max.x + 3, max.y + 3, 8, 8);
+    for r in [Rect::new(m.x, m.y, m.width, 2), Rect::new(m.x, m.y + 7, m.width, 1), Rect::new(m.x, m.y, 1, m.height), Rect::new(m.x + 7, m.y, 1, m.height)] {
+        c.fill_rect(r, fg);
+    }
+    for d in 3..11 {
+        for (x, y) in [(close.x + d, close.y + d), (close.x + 13 - d, close.y + d)] {
+            c.fill_rect(Rect::new(x, y, 2, 1), fg);
+        }
+    }
+    (0..TITLE).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| c.get(x, y).unwrap() & 0xffffff).collect()
+}
+
+/// W04: a window's whole bar as the server has it, across the bar's width.
+fn w04_bar_px(wm: &mut Wm, w: WindowId, width: u32) -> Vec<u32> {
+    let bar = bar_of(wm, w);
+    wm.conn.read_pixels(bar, Rect::new(0, 0, width, TITLE)).unwrap().iter().map(|p| p & 0xffffff).collect()
+}
+
+/// W04: where the first pixel of `got` and `want` differ, for a message.
+fn w04_first_diff(got: &[u32], want: &[u32], width: u32) -> String {
+    match got.iter().zip(want).position(|(g, w)| g != w) {
+        None => format!("lengths {} and {}", got.len(), want.len()),
+        Some(i) => format!("first at ({}, {}): {:#08x}, wanted {:#08x}", i as u32 % width, i as u32 / width, got[i], want[i]),
+    }
+}
+
+#[test]
+fn bars_of_different_widths_draw_right_as_focus_moves() {
+    let Some(x) = xvfb() else { return };
+    let mut wm = Wm::new(connect(&x)).unwrap();
+    let mut app = connect(&x);
+    let a = open_app(&mut wm, &mut app, WindowOptions::new(200, 100).title("narrow"));
+    let b = open_app(&mut wm, &mut app, WindowOptions::new(500, 100).title("wide"));
+    assert_eq!(wm.focused, Some(b.xid()), "the newer window has the focus");
+    let check = |wm: &mut Wm, app: &mut Connection, focused: WindowId, step: &str| {
+        settle(wm, &mut [app]);
+        assert_eq!(wm.focused, Some(focused.xid()), "{step}: the focus");
+        for (win, width, title) in [(a, 200, "narrow"), (b, 500, "wide")] {
+            let got = w04_bar_px(wm, win, width);
+            let want = w04_expected_bar(width, title, win == focused);
+            assert!(got == want, "W04-AC-1: the bar of the {width} wide window, {step}: {}", w04_first_diff(&got, &want, width));
+        }
+    };
+    check(&mut wm, &mut app, b, "at the start");
+    wm.focus(Some(a.xid()));
+    check(&mut wm, &mut app, a, "the focus moved to the narrow one");
+    wm.focus(Some(b.xid()));
+    check(&mut wm, &mut app, b, "the focus moved back to the wide one");
+    // And by a click on the bar of the narrow window.
+    click_bar(&mut wm, a, (40, 8), 7000);
+    wm.focus(Some(a.xid()));
+    check(&mut wm, &mut app, a, "the focus moved by a click");
+}
+
+#[test]
+fn a_bar_drawn_narrow_then_wide_has_no_stale_pixels() {
+    let Some(x) = xvfb() else { return };
+    let mut wm = Wm::new(connect(&x)).unwrap();
+    let mut app = connect(&x);
+    let a = open_app(&mut wm, &mut app, WindowOptions::new(300, 100).title("shape"));
+    let _b = open_app(&mut wm, &mut app, WindowOptions::new(400, 100).title("other"));
+    // A has no focus: the bar is the inactive one; B's width is the widest so far.
+    let check = |wm: &mut Wm, app: &mut Connection, width: u32, step: &str| {
+        settle(wm, &mut [app]);
+        assert_eq!(on_screen(app, a).width, width, "{step}: the window's width");
+        let active = wm.focused == Some(a.xid());
+        let got = w04_bar_px(wm, a, width);
+        let want = w04_expected_bar(width, "shape", active);
+        assert!(got == want, "W04-AC-2: the bar at {width} wide, {step}: {}", w04_first_diff(&got, &want, width));
+    };
+    check(&mut wm, &mut app, 300, "at the start");
+    app.set_size(a, 120, 100).unwrap();
+    check(&mut wm, &mut app, 120, "shrunk: the buttons at the narrow bar's right edge");
+    app.set_size(a, 700, 100).unwrap();
+    check(&mut wm, &mut app, 700, "widened past every other window");
+    app.set_size(a, 250, 100).unwrap();
+    check(&mut wm, &mut app, 250, "narrowed again");
+    app.set_size(a, 900, 100).unwrap();
+    check(&mut wm, &mut app, 900, "widened again");
+    // With the focus too.
+    wm.focus(Some(a.xid()));
+    check(&mut wm, &mut app, 900, "focused");
+}
+
+/// W04: the process killed and reaped when the test ends, panic or not.
+struct W04Lintel(Child);
+
+impl Drop for W04Lintel {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// W04: the `RssAnon` of a process, in bytes.
+fn w04_rss_anon(pid: u32) -> u64 {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).expect("/proc status");
+    let line = status.lines().find(|l| l.starts_with("RssAnon:")).expect("a RssAnon line");
+    let kib: u64 = line.split_whitespace().nth(1).expect("a number").parse().expect("kB");
+    kib * 1024
+}
+
+#[test]
+fn ten_windows_cost_lintel_under_a_quarter_bar_each() {
+    let Some(x) = xvfb() else { return };
+    let _keep = connect(&x); // Xvfb resets when its last client leaves
+    let lintel = W04Lintel(Command::new(env!("CARGO_BIN_EXE_lintel")).args(["--display", &x.display]).stdin(Stdio::null()).spawn().expect("start lintel"));
+    let pid = lintel.0.id();
+    // lintel has the window manager's place.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut app = loop {
+        let c = connect(&x);
+        if c.has_window_manager() {
+            break c;
+        }
+        assert!(Instant::now() < deadline, "lintel did not become the window manager");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let width = 1016u32;
+    let open = |app: &mut Connection| {
+        let w = app.create_window(WindowOptions::new(width, 60).title("heap")).unwrap();
+        let extents = req::parse_intern_atom(&app.client().round_trip(&req::intern_atom("_NET_FRAME_EXTENTS", false)).unwrap()).unwrap();
+        // Managed: in a frame, its bar drawn.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            while app.poll_event().unwrap().is_some() {}
+            assert!(Instant::now() < deadline, "lintel did not manage and draw the window");
+            std::thread::sleep(Duration::from_millis(10));
+            let frame = parent_of(app, w.xid());
+            if frame == app.root() {
+                continue;
+            }
+            // lintel has reparented the window, and says so with its frame extents
+            // (sent just before it draws the bar and gives the window the focus).
+            let reply = app.client().round_trip(&req::get_property(false, w.xid(), extents, 0, 0, 4)).unwrap();
+            if req::parse_property(&reply).unwrap().as_u32s().is_some_and(|e| e.len() == 4) {
+                break;
+            }
+        }
+        // Let lintel finish what it does for the window (focus, properties).
+        std::thread::sleep(Duration::from_millis(300));
+        app.client().sync().unwrap();
+    };
+    open(&mut app);
+    let rss1 = w04_rss_anon(pid);
+    for _ in 0..9 {
+        open(&mut app);
+    }
+    let rss10 = w04_rss_anon(pid);
+    let grown = rss10 as i64 - rss1 as i64;
+    let per_window = grown / 9;
+    let bar = i64::from(width) * i64::from(TITLE) * 4;
+    let bound = bar / 4;
+    assert!(
+        per_window < bound,
+        "W04-AC-3: lintel's heap grew {per_window} bytes a window (RssAnon {rss1} at one window, {rss10} at ten), the bound is {bound} (a quarter of a {bar} byte bar)"
+    );
+}
